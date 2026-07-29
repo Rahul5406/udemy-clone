@@ -4,6 +4,17 @@ export const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000"
 
 const client = axios.create({ baseURL: API_BASE });
 
+client.interceptors.request.use((config) => {
+  return config;
+});
+
+client.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    return Promise.reject(error);
+  }
+);
+
 export const api = {
   // ---------- users (identity switcher, not auth) ----------
   listUsers: () => client.get("/api/users").then((r) => r.data),

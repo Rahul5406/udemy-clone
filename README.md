@@ -106,3 +106,113 @@ there: swap `CurrentUserContext` for a real login (e.g. JWT) and the
 `user_id`/`viewer_id` params threaded through the API for a session-derived
 identity; add a `Stripe`/Razorpay checkout step before the existing
 `POST /api/enrollments` call fires.
+
+---
+
+## Deploying to Vercel
+
+This project ships as **two separate Vercel projects** — one for the frontend
+and one for the backend. The frontend is a static Vite build; the backend runs
+as a Python serverless function.
+
+### Prerequisites
+
+1. A [Vercel](https://vercel.com) account
+2. The [Vercel CLI](https://vercel.com/cli) installed globally (`npm i -g vercel`)
+3. A production database for the backend (SQLite **will not work** on Vercel
+   because the filesystem is ephemeral). Use [Neon](https://neon.tech),
+   [Supabase](https://supabase.com), or [Railway](https://railway.app) for
+   PostgreSQL.
+
+### Step 1 — Prepare the backend
+
+```bash
+cd backend
+```
+
+1. Create a PostgreSQL database on your provider of choice and copy the
+   connection string (e.g. `postgresql://user:pass@host:5432/dbname`).
+2. Open `backend/.env` and set:
+   ```
+   CORS_ORIGINS=https://your-frontend.vercel.app
+   DATABASE_URL=postgresql://user:pass@host:5432/dbname
+   ```
+3. Push the `backend/` folder to its own Git repository, or deploy it
+   directly with the Vercel CLI:
+   ```bash
+   vercel --prod
+   ```
+4. After deployment, go to your Vercel dashboard → project → **Settings →
+   Environment Variables** and add:
+   - `CORS_ORIGINS` — set to `https://your-frontend.vercel.app`
+   - `DATABASE_URL` — set to your PostgreSQL connection string
+5. **Important:** SQLite tables are created and seeded automatically on first
+   run. For PostgreSQL you need to create the tables manually. Run a one-time
+   script locally pointing at the production DB:
+   ```python
+   # backend/seed_prod.py
+   from app.database import engine, Base
+   from app.seed import seed
+   from app.database import SessionLocal
+   Base.metadata.create_all(bind=engine)
+   with SessionLocal() as db:
+       seed(db)
+   ```
+   Or use a migration tool like Alembic.
+6. Note the backend URL — something like `https://your-project.vercel.app`.
+
+### Step 2 — Prepare the frontend
+
+```bash
+cd frontend
+```
+
+1. Open `frontend/.env` and set:
+   ```
+   VITE_API_BASE=https://your-backend-project.vercel.app
+   ```
+2. Push the `frontend/` folder to its own Git repository, or deploy with CLI:
+   ```bash
+   vercel --prod
+   ```
+3. Go to the Vercel dashboard → project → **Settings → Environment
+   Variables** and add:
+   - `VITE_API_BASE` — set to the backend URL from Step 1
+
+   Vite bakes environment variables in at **build time**, so after changing
+   `VITE_API_BASE` you must trigger a new deployment (or re-run `vercel --prod`).
+
+### Step 3 — Verify
+
+- Open the frontend URL. The app should load and all API calls (courses,
+  enrollment, quizzes, etc.) should work — they'll reach the backend on
+  production.
+- Check the browser's Network tab: every XHR to `/api/*` should hit your
+  backend URL.
+- If you see CORS errors, double-check the `CORS_ORIGINS` env var on the
+  backend project.
+
+### Environment variables reference
+
+| File | Variable | Development | Production |
+|------|----------|-------------|------------|
+| `frontend/.env` | `VITE_API_BASE` | `http://127.0.0.1:8000` | `https://your-backend.vercel.app` |
+| `backend/.env` | `CORS_ORIGINS` | `*` | `https://your-frontend.vercel.app` |
+| `backend/.env` | `DATABASE_URL` | `sqlite:///./udemy_clone.db` | Your PostgreSQL connection string |
+
+### Running in development after deployment setup
+
+```bash
+# Terminal 1 — Backend
+cd backend
+uvicorn app.main:app --reload
+
+# Terminal 2 — Frontend
+cd frontend
+npm run dev
+```
+
+The frontend's `.env` file controls the API base. When `VITE_API_BASE` points
+to `http://127.0.0.1:8000`, everything works locally. When it points to the
+Vercel backend URL, the running frontend talks to production. No code changes
+needed — just update the `.env` value.

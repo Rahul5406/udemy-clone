@@ -1,9 +1,14 @@
+import os
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .database import Base, engine, SessionLocal
 from .seed import seed
 from .routers import courses, categories, enrollments, reviews, users, assessments
+
+load_dotenv()
 
 Base.metadata.create_all(bind=engine)
 
@@ -18,9 +23,15 @@ app = FastAPI(
     version="1.0.0",
 )
 
+raw_origins = os.getenv("CORS_ORIGINS", "*")
+if raw_origins == "*":
+    allow_origins = ["*"]
+else:
+    allow_origins = [o.strip() for o in raw_origins.split(",")]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allow_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
