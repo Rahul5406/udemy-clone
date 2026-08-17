@@ -1,6 +1,6 @@
 import os
+from contextlib import asynccontextmanager
 
-from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -8,12 +8,14 @@ from .database import Base, engine, SessionLocal
 from .seed import seed
 from .routers import courses, categories, enrollments, reviews, users, assessments
 
-load_dotenv()
 
-Base.metadata.create_all(bind=engine)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        seed(db)
+    yield
 
-with SessionLocal() as db:
-    seed(db)
 
 app = FastAPI(
     title="Udemy Clone API",
@@ -21,6 +23,7 @@ app = FastAPI(
                  "Identity is simulated by picking a demo user; enrollment is instant "
                  "and free.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 raw_origins = os.getenv("CORS_ORIGINS", "*")

@@ -1,12 +1,15 @@
 import os
 
-from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-load_dotenv()
-
 SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./udemy_clone.db")
+
+if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
+    if os.getenv("VERCEL"):
+        SQLALCHEMY_DATABASE_URL = "sqlite://"
+    else:
+        SQLALCHEMY_DATABASE_URL = "sqlite:///./udemy_clone.db"
 
 connect_args = {}
 if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
